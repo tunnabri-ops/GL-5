@@ -1,0 +1,5 @@
+node_modules/
+.gl-5/
+state.json
+*.log
+.DS_Store
