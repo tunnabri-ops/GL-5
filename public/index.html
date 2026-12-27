@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GL-5 — glass island bar</title>
+<style>
+  :root { color-scheme: dark; --ink: #f4f6fb; --muted: rgba(244,246,251,.66); }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--ink);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    background:
+      radial-gradient(60rem 40rem at 15% 10%, #2b4c9b 0%, transparent 60%),
+      radial-gradient(50rem 36rem at 85% 20%, #7a2e7d 0%, transparent 55%),
+      radial-gradient(46rem 34rem at 55% 95%, #0d6e63 0%, transparent 55%),
+      #0b0f1c;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 6vh 20px 180px; }
+  h1 { font-size: clamp(28px, 5vw, 44px); margin: 0 0 8px; letter-spacing: -.02em; }
+  .sub { color: var(--muted); max-width: 56ch; margin: 0 0 28px; }
+  .glass {
+    background: rgba(255,255,255,.09);
+    border: 1px solid rgba(255,255,255,.22);
+    border-radius: 22px;
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    box-shadow: 0 18px 50px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .panel { padding: 18px 20px; margin-bottom: 16px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 0 0 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type="text"], textarea {
+    flex: 1; min-width: 180px; padding: 10px 14px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.25); color: var(--ink);
+    font: inherit;
+  }
+  textarea { width: 100%; min-height: 84px; font-family: ui-monospace, monospace; font-size: 13px; }
+  button {
+    padding: 10px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.3);
+    background: rgba(255,255,255,.14); color: var(--ink); font: inherit; cursor: pointer;
+  }
+  button:hover { background: rgba(255,255,255,.24); }
+  button.small { padding: 4px 10px; font-size: 13px; }
+  ul { list-style: none; margin: 12px 0 0; padding: 0; }
+  li { display: flex; gap: 10px; align-items: center; padding: 8px 4px; border-top: 1px solid rgba(255,255,255,.12); }
+  li .grow { flex: 1; overflow-wrap: anywhere; }
+  li.done .grow { text-decoration: line-through; color: var(--muted); }
+  .tag { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .overdue { color: #fca5a5; }
+  .hint { color: var(--muted); font-size: 13px; }
+  #quickResult { margin-top: 10px; min-height: 1.4em; }
+  .limits-grid { display: flex; gap: 22px; flex-wrap: wrap; }
+  .account h3 { margin: 0 0 8px; font-size: 15px; }
+  .window { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+  .window .meta { font-size: 13px; color: var(--muted); }
+  .window .meta b { color: var(--ink); font-size: 15px; }
+  .warn { color: #fcd34d; } .critical { color: #fca5a5; }
+
+  /* the bar itself */
+  #bar {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+    display: flex; gap: 10px; align-items: stretch; max-width: calc(100vw - 24px);
+    overflow-x: auto; padding: 10px; border-radius: 28px; z-index: 10;
+  }
+  .island {
+    display: flex; flex-direction: column; justify-content: center; gap: 2px;
+    padding: 8px 16px; border-radius: 20px; white-space: nowrap;
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16);
+    min-height: 58px;
+  }
+  .island .label { font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+  .island .value { font-size: 17px; font-weight: 600; }
+  .island .detail { font-size: 12px; color: var(--muted); }
+  .island.rings { flex-direction: row; align-items: center; gap: 8px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .island { transition: transform .18s ease, background .18s ease; }
+    .island:hover { transform: translateY(-3px); background: rgba(255,255,255,.15); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>GL-5</h1>
+  <p class="sub">A glass island bar that lives in your browser: AI plan limits as rings,
+  a focus timer, to-dos, a clipboard stash and one-line quick capture.
+  Everything is stored on this machine only.</p>
+
+  <section class="glass panel">
+    <h2>Quick capture</h2>
+    <form class="row" id="quickForm">
+      <input type="text" id="quickInput" autocomplete="off"
+        placeholder='timer 10 tea · Dentist at 3 pm tomorrow · gh rust · 12*8+4 · todo call Sam'>
+      <button type="submit">Go</button>
+    </form>
+    <div id="quickResult" aria-live="polite"></div>
+  </section>
+
+  <section class="glass panel">
+    <h2>Plan limits</h2>
+    <div id="limits"><p class="hint">No limits file loaded. Paste limit JSON below, or start
+      with <code>gl-5 serve --limits limits.json</code>.</p></div>
+    <details>
+      <summary class="hint">Paste limit JSON to preview</summary>
+      <textarea id="limitsJson" spellcheck="false">{"name":"Coding plan","windows":[{"label":"5-hour window","used":62,"minutes":300},{"label":"Weekly","used":410,"of":1000}]}</textarea>
+      <div class="row" style="margin-top:8px"><button id="limitsPreview" type="button">Preview rings</button></div>
+    </details>
+  </section>
+
+  <section class="glass panel">
+    <h2>To-dos</h2>
+    <form class="row" id="todoForm">
+      <input type="text" id="todoInput" autocomplete="off" placeholder="Add a to-do…">
+      <button type="submit">Add</button>
+    </form>
+    <ul id="todoList"></ul>
+  </section>
+
+  <section class="glass panel">
+    <h2>Stash</h2>
+    <form class="row" id="stashForm">
+      <input type="text" id="stashInput" autocomplete="off" placeholder="Paste something worth keeping (secrets are refused)…">
+      <button type="submit">Stash</button>
+    </form>
+    <div class="row" style="margin-top:8px">
+      <input type="text" id="stashSearch" autocomplete="off" placeholder="Search the stash…">
+    </div>
+    <ul id="stashList"></ul>
+  </section>
+
+  <section class="glass panel">
+    <h2>Timers</h2>
+    <div class="row">
+      <button type="button" data-minutes="5">5 min</button>
+      <button type="button" data-minutes="10">10 min</button>
+      <button type="button" data-minutes="25">Focus 25</button>
+      <button type="button" data-minutes="50">Focus 50</button>
+    </div>
+    <ul id="timerList"></ul>
+  </section>
+</main>
+
+<nav id="bar" class="glass" aria-label="GL-5 island bar"></nav>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let state = null;
+let previewLimits = null;
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function esc(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+function ring(pct, size = 40) {
+  const stroke = 5, r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  const colour = pct <= 10 ? '#f87171' : pct <= 25 ? '#fbbf24' : '#34d399';
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="${pct}% left">
+    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="${stroke}"/>
+    <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${colour}" stroke-width="${stroke}"
+      stroke-linecap="round" stroke-dasharray="${(pct/100*c).toFixed(2)} ${c.toFixed(2)}"
+      transform="rotate(-90 ${size/2} ${size/2})"/></svg>`;
+}
+
+function fmtDuration(seconds) {
+  seconds = Math.max(0, Math.round(seconds));
+  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60;
+  if (h) return `${h}h ${m}m`;
+  if (m) return `${m}m ${String(s).padStart(2, '0')}s`;
+  return `${s}s`;
+}
+
+function renderLimits(accounts) {
+  if (!accounts || accounts.length === 0) return;
+  $('limits').innerHTML = `<div class="limits-grid">${accounts.map((account) => `
+    <div class="account"><h3>${esc(account.name)}</h3>
+    ${account.windows.map((win) => `
+      <div class="window">${ring(win.remainingPercent, 48)}
+        <div class="meta"><b>${win.remainingPercent}% left</b> · ${esc(win.label)}
+        ${win.of !== null ? `<br>${win.used} of ${win.of}` : ''}
+        ${win.resetsAt ? `<br>resets ${esc(win.resetsAt.slice(0, 16).replace('T', ' '))}` : ''}
+        ${win.pace ? `<br class="${win.pace.willLast ? '' : 'warn'}">${win.pace.willLast
+          ? `on pace (${win.pace.projectedPercent}% by reset)`
+          : `runs out ~${esc(win.pace.exhaustsAt.slice(11, 16))} at this pace`}</br>` : ''}
+        ${win.status !== 'ok' ? `<br class="${win.status}">${esc(win.status)}</br>` : ''}
+        </div></div>`).join('')}
+    </div>`).join('')}</div>`;
+}
+
+function renderBar() {
+  if (!state) return;
+  const now = new Date();
+  const islands = [];
+  for (const name of state.islands) {
+    if (name === 'clock') {
+      islands.push(`<div class="island"><span class="label">${now.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+        <span class="value">${now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span></div>`);
+    } else if (name === 'limits') {
+      const accounts = previewLimits || state.limits;
+      if (accounts && accounts.length) {
+        const rings = accounts.flatMap((a) => a.windows).slice(0, 4)
+          .map((w) => `<span title="${esc(w.label)}: ${w.remainingPercent}% left">${ring(w.remainingPercent, 36)}</span>`).join('');
+        islands.push(`<div class="island rings"><span class="label">Limits</span>${rings}</div>`);
+      }
+    } else if (name === 'timer') {
+      const active = state.timers.find((t) => !t.done);
+      islands.push(`<div class="island"><span class="label">${active ? esc(active.label) : 'Timer'}</span>
+        <span class="value">${active ? fmtDuration(active.remainingSeconds) : '—'}</span></div>`);
+    } else if (name === 'system' && state.stats) {
+      islands.push(`<div class="island"><span class="label">Memory</span>
+        <span class="value">${state.stats.memory.usedPercent}%</span>
+        <span class="detail">load ${state.stats.loadAverage[0]}</span></div>`);
+    } else if (name === 'todo') {
+      const open = state.todos.filter((t) => !t.done);
+      islands.push(`<div class="island"><span class="label">To-dos</span>
+        <span class="value">${open.length} open</span>
+        <span class="detail">${open[0] ? esc(open[0].text.slice(0, 28)) : 'all clear'}</span></div>`);
+    } else if (name === 'stash') {
+      islands.push(`<div class="island"><span class="label">Stash</span>
+        <span class="value">${state.stash.length}</span></div>`);
+    }
+  }
+  $('bar').innerHTML = islands.join('');
+}
+
+function renderLists() {
+  $('todoList').innerHTML = state.todos.map((todo) => `
+    <li class="${todo.done ? 'done' : ''}">
+      <input type="checkbox" data-todo="${todo.id}" ${todo.done ? 'checked' : ''} aria-label="toggle">
+      <span class="grow">${esc(todo.text)}
+        ${todo.dueAt ? `<span class="tag ${todo.overdue ? 'overdue' : ''}">due ${esc(todo.dueAt.slice(0, 16).replace('T', ' '))}${todo.overdue ? ' · overdue' : ''}</span>` : ''}
+      </span>
+      <button class="small" data-todo-remove="${todo.id}">Remove</button>
+    </li>`).join('') || '<li class="hint">Nothing here yet.</li>';
+
+  const query = $('stashSearch').value.trim().toLowerCase();
+  const items = state.stash.filter((item) => !query || item.text.toLowerCase().includes(query));
+  $('stashList').innerHTML = items.map((item) => `
+    <li><span class="tag">${esc(item.kind)}${item.pinned ? ' · pinned' : ''}</span>
+      <span class="grow">${esc(item.text)}</span>
+      <button class="small" data-stash-copy="${item.id}">Copy</button>
+      <button class="small" data-stash-pin="${item.id}">${item.pinned ? 'Unpin' : 'Pin'}</button>
+      <button class="small" data-stash-remove="${item.id}">Remove</button>
+    </li>`).join('') || '<li class="hint">Stash is empty.</li>';
+
+  $('timerList').innerHTML = state.timers.map((timer) => `
+    <li><span class="grow"><b>${esc(timer.label)}</b> — ${timer.done ? 'done' : `${fmtDuration(timer.remainingSeconds)} left`}${timer.paused ? ' (paused)' : ''}</span>
+      ${timer.done ? '' : `<button class="small" data-timer-pause="${timer.id}">${timer.paused ? 'Resume' : 'Pause'}</button>`}
+      <button class="small" data-timer-remove="${timer.id}">Remove</button>
+    </li>`).join('') || '<li class="hint">No timers running.</li>';
+}
+
+async function refresh() {
+  try {
+    state = await api('/api/state');
+    renderLimits(previewLimits || state.limits);
+    renderLists();
+    renderBar();
+  } catch (err) {
+    $('quickResult').textContent = `Could not reach the GL-5 server: ${err.message}`;
+  }
+}
+
+$('quickForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const input = $('quickInput').value;
+  try {
+    const action = await api('/api/quick', { input });
+    if (action.type === 'calc') $('quickResult').textContent = `${action.expression} = ${action.result}`;
+    else if (action.type === 'search') {
+      $('quickResult').innerHTML = `<a href="${esc(action.url)}" target="_blank" rel="noopener">${esc(action.engine)}: ${esc(action.query)}</a>`;
+    } else if (action.type === 'timer') $('quickResult').textContent = `Timer started: ${action.label}, ${fmtDuration(action.seconds)}.`;
+    else if (action.type === 'todo') $('quickResult').textContent = `To-do added: ${action.text}${action.dueAt ? ` (due ${action.dueAt.slice(0, 16).replace('T', ' ')})` : ''}.`;
+    else if (action.type === 'stash') $('quickResult').textContent = 'Stashed.';
+    $('quickInput').value = '';
+    refresh();
+  } catch (err) { $('quickResult').textContent = err.message; }
+});
+
+$('todoForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  await api('/api/todo', { text: $('todoInput').value }).catch((e) => alert(e.message));
+  $('todoInput').value = '';
+  refresh();
+});
+
+$('stashForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    await api('/api/stash', { text: $('stashInput').value });
+    $('stashInput').value = '';
+  } catch (err) { alert(err.message); }
+  refresh();
+});
+$('stashSearch').addEventListener('input', renderLists);
+
+$('limitsPreview').addEventListener('click', async () => {
+  try {
+    const data = JSON.parse($('limitsJson').value);
+    const result = await api('/api/limits/preview', { data });
+    previewLimits = result.accounts;
+    renderLimits(previewLimits);
+    renderBar();
+  } catch (err) { alert(`Limits JSON: ${err.message}`); }
+});
+
+document.querySelectorAll('[data-minutes]').forEach((button) => {
+  button.addEventListener('click', async () => {
+    const minutes = Number(button.dataset.minutes);
+    await api('/api/timer', { label: minutes >= 25 ? 'Focus' : 'Timer', seconds: minutes * 60 });
+    refresh();
+  });
+});
+
+document.addEventListener('click', async (event) => {
+  const el = event.target;
+  const post = async (path, id) => { await api(path, { id }); refresh(); };
+  if (el.dataset.todoRemove) post('/api/todo/remove', el.dataset.todoRemove);
+  else if (el.dataset.stashPin) post('/api/stash/pin', el.dataset.stashPin);
+  else if (el.dataset.stashRemove) post('/api/stash/remove', el.dataset.stashRemove);
+  else if (el.dataset.timerPause) post('/api/timer/pause', el.dataset.timerPause);
+  else if (el.dataset.timerRemove) post('/api/timer/remove', el.dataset.timerRemove);
+  else if (el.dataset.stashCopy) {
+    const item = state.stash.find((entry) => entry.id === el.dataset.stashCopy);
+    if (item && navigator.clipboard) {
+      await navigator.clipboard.writeText(item.text);
+      el.textContent = 'Copied';
+      setTimeout(() => { el.textContent = 'Copy'; }, 1200);
+    }
+  }
+});
+document.addEventListener('change', async (event) => {
+  if (event.target.dataset.todo) {
+    await api('/api/todo/toggle', { id: event.target.dataset.todo });
+    refresh();
+  }
+});
+
+refresh();
+setInterval(refresh, 5000);
+setInterval(renderBar, 1000);
+</script>
+</body>
+</html>
